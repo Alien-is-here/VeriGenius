@@ -169,6 +169,28 @@ st.write(
 
 
 # ============================================================
+# GROQ API KEY
+# ============================================================
+
+st.subheader(
+    "Groq API Key"
+)
+
+groq_api_key = st.text_input(
+    "Enter your Groq API key",
+    type="password",
+    help=(
+        "Your API key is used for this generation request "
+        "and is not stored by the frontend."
+    )
+)
+
+st.caption(
+    "VeriGenius uses your own Groq API key for generation."
+)
+
+
+# ============================================================
 # SPECIFICATION INPUT
 # ============================================================
 
@@ -199,6 +221,33 @@ if st.button(
     "Generate Blueprint",
     type="primary"
 ):
+
+    # --------------------------------------------------------
+    # Validate API key
+    # --------------------------------------------------------
+
+    if not groq_api_key.strip():
+
+        st.warning(
+            "Please enter your Groq API key."
+        )
+
+        st.stop()
+
+    # --------------------------------------------------------
+    # Validate backend URL
+    # --------------------------------------------------------
+
+    if (
+        not BACKEND_URL
+        or "YOUR-BACKEND-URL" in BACKEND_URL
+    ):
+
+        st.error(
+            "VeriGenius backend URL is not configured."
+        )
+
+        st.stop()
 
     specification = ""
 
@@ -276,7 +325,8 @@ if st.button(
             response = requests.post(
                 BACKEND_URL,
                 json={
-                    "specification": specification
+                    "specification": specification,
+                    "groq_api_key": groq_api_key
                 },
                 timeout=600
             )
@@ -294,7 +344,10 @@ if st.button(
                 st.error(
                     result.get(
                         "message",
-                        "Backend generation failed."
+                        result.get(
+                            "detail",
+                            "Backend generation failed."
+                        )
                     )
                 )
 
@@ -303,6 +356,42 @@ if st.button(
             st.session_state[
                 "final_state"
             ] = result["result"]
+
+        except requests.exceptions.Timeout:
+
+            st.error(
+                "The generation request timed out. "
+                "Please try again."
+            )
+
+            st.stop()
+
+        except requests.exceptions.HTTPError as e:
+
+            st.error(
+                "The VeriGenius backend returned an error."
+            )
+
+            try:
+
+                error_data = response.json()
+
+                st.code(
+                    str(
+                        error_data.get(
+                            "detail",
+                            error_data
+                        )
+                    )
+                )
+
+            except Exception:
+
+                st.code(
+                    str(e)
+                )
+
+            st.stop()
 
         except requests.exceptions.RequestException as e:
 
@@ -351,6 +440,10 @@ if "final_state" in st.session_state:
     )
 
 
+    # NOTE:
+    # gap_analysis.md is intentionally NOT exposed
+    # to the public user interface.
+
     files = {
 
         "filled_boilerplate.sv":
@@ -380,12 +473,6 @@ if "final_state" in st.session_state:
         "symbol_registry.json":
             final_state.get(
                 "symbol_registry",
-                ""
-            ),
-
-        "gap_analysis.md":
-            final_state.get(
-                "gap_analysis_report",
                 ""
             )
     }
